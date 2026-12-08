@@ -30,6 +30,7 @@
 */
 
 #include "EmMarineC3.h"
+#include <Preferences.h>
 
 // ----------------------- разводка платы -----------------------
 // Как в старом EmMarineESP32: FreqGen = 1, ADC1_CHANNEL_0.
@@ -40,10 +41,13 @@
 EmMarineC3 rfid;
 
 byte lastKey[8];
+byte sourceKey[8];
 bool haveLast = false;
+bool haveSource = false;
 uint32_t lastSeenMs = 0;
 uint32_t lastDiagMs = 0;
 uint8_t fieldDuty = 8;  // 8/16 = 50 %
+Preferences prefs;
 
 static void printKey(const byte key[8]) {
   char hex[32];
@@ -95,6 +99,13 @@ void setup() {
   }
 
   Serial.println(F("Field ON, waiting for key..."));
+
+  prefs.begin("multykey", false);
+  if (prefs.getBool("has_src", false) &&
+      prefs.getBytes("src", sourceKey, 8) == 8) {
+    haveSource = true;
+    Serial.println(F("Loaded source key from NVS (command s to show, x to clear)"));
+  }
 }
 
 void loop() {
@@ -105,7 +116,11 @@ void loop() {
     bool changed = !haveLast || memcmp(key, lastKey, 8) != 0;
     if (changed) {
       memcpy(lastKey, key, 8);
+      memcpy(sourceKey, key, 8);
       haveLast = true;
+      haveSource = true;
+      prefs.putBytes("src", key, 8);
+      prefs.putBool("has_src", true);
       printKey(key);
     }
     lastSeenMs = millis();
@@ -150,6 +165,42 @@ void loop() {
       Serial.println(F("--- half cells ---"));
       rfid.dumpHalf(Serial);
       Serial.println(F("------------------"));
+    } else if (c == 's') {
+      if (!haveSource) {
+        Serial.println(F("No source key"));
+      } else {
+        Serial.print(F("Source: "));
+        for (int i = 0; i < 8; ++i) {
+          if (sourceKey[i] < 0x10) Serial.print('0');
+          Serial.print(sourceKey[i], HEX);
+          Serial.print(' ');
+        }
+        Serial.println();
+      }
+    } else if (c == 'x') {
+      prefs.remove("src");
+      prefs.putBool("has_src", false);
+      haveSource = false;
+      Serial.println(F("Source key cleared"));
+    } else if (c == 'w') {
+      if (!haveSource) {
+        Serial.println(F("No source key: read a key first"));
+      } else {
+        Serial.println(F("Writing T5577..."));
+        bool ok = rfid.writeKey(sourceKey);
+        Serial.print(F("Write "));
+        Serial.println(ok ? F("OK") : F("FAILED"));
+        Serial.print(F("Chip: "));
+        Serial.print(rfid.lastRWType == EmMarineC3::T5557 ? F("T5577") : F("unknown"));
+        Serial.print(F(" aver="));
+        Serial.print(rfid.dbgAver);
+        Serial.print(F(" bits="));
+        for (int i = 0; i < rfid.dbgCount; ++i) Serial.print(rfid.dbgBits[i]);
+        Serial.print(F(" data32=0x"));
+        Serial.print(rfid.dbgData32, HEX);
+        Serial.print(F(" data33=0x"));
+        Serial.println(rfid.dbgData33, HEX);
+      }
     } else if (c == 'f') {
       fieldDuty = (fieldDuty == 8) ? 4 : (fieldDuty == 4) ? 2 : 8;
       rfid.setFieldDuty(fieldDuty);

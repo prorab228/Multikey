@@ -69,20 +69,96 @@ public:
 
   // Один захват и попытка декодирования. key[8] — формат MultyKey.
   bool search(byte key[8]) {
+    fieldOn();
+    delay(12);  // холодный старт: детектору нужно время после fieldOff
     uint32_t elapsed = capture();
     sampleUs = (float)elapsed / (kSamples - 1);
     return decode(key);
   }
 
+  enum emRWType { rwUnknown,
+                  T5557,
+                  EM4305 };
+  emRWType lastRWType = rwUnknown;
+  int dbgAver = 0;
+  byte dbgBits[40] = {0};
+  int dbgCount = 0;
+  unsigned long dbgData32 = 0, dbgData33 = 0;
+
+  // Записать 8 байт EM-Marine в T5577 (блоки 1 и 2 + конфиг EM4100).
+  // Ключ должен быть валидным кадром EM4100 (9 единиц, чётности).
+  bool writeKey(byte key[8]) {
+    fieldOn();
+    setFieldDuty(12);  // для записи поле помощнее
+    delay(13);
+    lastRWType = detectRWType();
+    bool ok = false;
+    if (lastRWType == T5557) {
+      ok = writeT5557(key);
+    } else {
+      // Запрограммированная T5577 в EM-режиме может уже не отдавать vendor ID.
+      rfidGap(30 * 8);
+      sendOp(0b10, 0, 0, 0b00000000000101001000000001000000UL, 0);
+      delay(6);
+      ok = writeT5557(key);
+    }
+    setFieldDuty(8);
+    fieldOn();
+    return ok;
+  }
+
   // Включить/выключить поле 125 кГц (не обязательно для чтения).
   void field(bool on) {
-    if (_genPin >= 0) ledcWrite(_genPin, on ? 8 : 0);
+    if (on) fieldOn(); else fieldOff();
+  }
+
+  // Эмуляция EM-Marine: дёргаем катушку на 2 кбит/с (как в Emmarine.h).
+  void emulate(byte key[8]) {
+    if (_genPin < 0) return;
+    ledcDetach(_genPin);
+    pinMode(_genPin, OUTPUT);
+    digitalWrite(_genPin, LOW);
+    delay(20);
+    for (byte k = 0; k < 10; ++k) {
+      for (byte i = 0; i < 8; ++i) {
+        for (byte j = 0; j < 8; ++j) {
+          if (key[i] & (0x80 >> j)) {
+            pinMode(_genPin, INPUT);
+            delayMicroseconds(250);
+            pinMode(_genPin, OUTPUT);
+            delayMicroseconds(250);
+          } else {
+            pinMode(_genPin, OUTPUT);
+            delayMicroseconds(250);
+            pinMode(_genPin, INPUT);
+            delayMicroseconds(250);
+          }
+        }
+      }
+    }
+    pinMode(_genPin, INPUT);
+  }
+
+  void stopEmulate() {
+    if (_genPin < 0) return;
+    pinMode(_genPin, INPUT);
+    ledcAttach(_genPin, 125000, 4);
+    fieldOff();
+  }
+
+  void fieldOn() {
+    if (_genPin >= 0) ledcWrite(_genPin, _duty);
+  }
+  void fieldOff() {
+    if (_genPin >= 0) ledcWrite(_genPin, 0);
   }
 
   // Скважность ШИМ: 8 = 50 %, 4 = 25 %, 2 = 12.5 %. Меньше — слабее поле,
   // помогает, если детектор перегружен близко поднесённым ключом.
   void setFieldDuty(uint8_t duty) {
-    if (_genPin >= 0 && duty <= 15) ledcWrite(_genPin, duty);
+    if (duty > 15) return;
+    _duty = duty;
+    if (_genPin >= 0) ledcWrite(_genPin, duty);
   }
 
   // Сырые отсчёты в Serial — для настройки фронтенда (RFID_DEBUG >= 2).
@@ -112,6 +188,7 @@ public:
 
 private:
   int _genPin = -1;
+  uint8_t _duty = 8;
   adc1_channel_t _ch = ADC1_CHANNEL_0;
 
   uint16_t _samples[kSamples];
@@ -304,5 +381,157 @@ private:
       return true;
     }
     return false;
+  }
+
+  // ---------- запись T5577 ----------
+
+  int calcAverageU() {
+    unsigned long sum = 512;
+    for (byte i = 0; i < 255; ++i) {
+      delayMicroseconds(10);
+      sum += adc1_get_raw(_ch);
+    }
+    return (int)(sum >> 8);
+  }
+
+  // 0/1 — уровень после перехода, 2 — таймаут.
+  byte ttAComp(int aver, int period = 230, unsigned long timeOut = 600, int offset = 30) {
+    aver += offset;
+    bool init = adc1_get_raw(_ch) > aver;
+    unsigned long tEnd = micros() + timeOut;
+    do {
+      bool st = adc1_get_raw(_ch) > aver;
+      if (st != init) {
+        tEnd = micros() + period;
+        delayMicroseconds(83);
+        st = adc1_get_raw(_ch) > aver;
+        if (st == init) continue;
+        delayMicroseconds((int)(tEnd - micros()));
+        return st ? 1 : 0;
+      }
+    } while (micros() < tEnd);
+    return 2;
+  }
+
+  void txBit(byte data) {
+    if (data & 1) delayMicroseconds(54 * 8);
+    else delayMicroseconds(24 * 8);
+    rfidGap(19 * 8);
+  }
+
+  void rfidGap(unsigned int tm) {
+    fieldOff();
+    delayMicroseconds(tm);
+    fieldOn();
+  }
+
+  void sendOp(byte opCode, unsigned long password = 0, byte lockBit = 0,
+              unsigned long data = 0, byte blokAddr = 1) {
+    (void)password;
+    txBit(opCode >> 1);
+    txBit(opCode & 1);
+    if (opCode == 0) return;
+    txBit(lockBit & 1);
+    if (data != 0) {
+      for (byte i = 0; i < 32; ++i) txBit((data >> (31 - i)) & 1);
+    }
+    txBit(blokAddr >> 2);
+    txBit(blokAddr >> 1);
+    txBit(blokAddr & 1);
+    delay(4);
+  }
+
+  bool blockRead(byte *buf, int aver) {
+    dbgAver = aver;
+    dbgCount = 0;
+    int inv = 0;
+    for (int i = 0; i < 33; ++i) {
+      byte ti = ttAComp(aver, 230, 2000, 10);
+      if (i < 40) dbgBits[i] = ti;
+      dbgCount = i + 1;
+      if (ti == 2) return false;
+      if (i == 0) {
+        inv = ti;  // стартовый бит задаёт полярность ответа
+        continue;
+      }
+      int bit = i - 1;
+      if (ti ^ inv) buf[bit >> 3] |= (byte)(0x80 >> (bit & 7));
+      else buf[bit >> 3] &= (byte)~(0x80 >> (bit & 7));
+    }
+    return true;
+  }
+
+  // Читает vendor ID, пишет конфиг EM4100 и проверяет, что это T5577.
+  emRWType detectRWType() {
+    unsigned long data32, data33;
+    byte buf[4] = {0};
+
+    // Пустая T5577 после включения сидит в test mode и сыплет тест-кадром.
+    // Reset (opcode 00) выводит её из test mode, после чего она слушает команды.
+    rfidGap(30 * 8);
+    sendOp(0b00, 0, 0, 0, 0);
+    delay(6);
+
+    int aver = calcAverageU();  // ДО команды: после неё ответ уже уйдёт
+    rfidGap(30 * 8);
+    sendOp(0b11, 0, 0, 0, 1);  // read vendor id
+    if (!blockRead(buf, aver)) return rwUnknown;
+    data32 = ((unsigned long)buf[0] << 24) | ((unsigned long)buf[1] << 16) |
+             ((unsigned long)buf[2] << 8) | buf[3];
+    dbgData32 = data32;
+
+    delay(4);
+    rfidGap(20 * 8);
+    // Конфиг EM4100: Manchester, RF/64, 125 кГц.
+    data33 = 0b00000000000101001000000001000000UL;
+    sendOp(0b10, 0, 0, data33, 0);
+    delay(4);
+
+    aver = calcAverageU();
+    rfidGap(30 * 8);
+    sendOp(0b11, 0, 0, 0, 1);
+    if (!blockRead(buf, aver)) return rwUnknown;
+    data33 = ((unsigned long)buf[0] << 24) | ((unsigned long)buf[1] << 16) |
+             ((unsigned long)buf[2] << 8) | buf[3];
+    dbgData33 = data33;
+    sendOp(0b00, 0, 0, 0, 0);
+    delay(6);
+    // Чтения vendor ID могут расходиться на несколько бит из-за таймингов.
+    unsigned long x = data32 ^ data33;
+    int diff = 0;
+    while (x) {
+      diff += (x & 1);
+      x >>= 1;
+    }
+    if (diff > 8) return rwUnknown;
+    return T5557;
+  }
+
+  bool writeT5557(byte *key) {
+    delay(6);
+    for (byte k = 0; k < 2; ++k) {
+      unsigned long data32 = ((unsigned long)key[0 + (k << 2)] << 24) |
+                             ((unsigned long)key[1 + (k << 2)] << 16) |
+                             ((unsigned long)key[2 + (k << 2)] << 8) |
+                             (unsigned long)key[3 + (k << 2)];
+      rfidGap(30 * 8);
+      sendOp(0b10, 0, 0, data32, k + 1);  // блоки 1 и 2
+      delay(6);
+    }
+    delay(6);
+    rfidGap(30 * 8);
+    sendOp(0b00);
+    delay(4);
+
+    // Проверяем чтением: после записи метка должна отдавать EM4100.
+    setFieldDuty(8);
+    fieldOff();
+    delay(10);
+    fieldOn();
+    delay(15);
+
+    byte back[8];
+    if (!search(back)) return false;
+    return memcmp(back, key, 8) == 0;
   }
 };
