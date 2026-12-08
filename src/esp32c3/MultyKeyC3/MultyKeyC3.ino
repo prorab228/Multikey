@@ -28,6 +28,8 @@ void setup() {
   touchMemory.rfid.begin(PIN_RFID_CL, PIN_RFID_DAT);
   touchMemory.rfid.fieldOff();
 
+  Serial.print(F("Display: "));
+  Serial.println(displayMenu.hasDisplay ? F("SSD1306 0x3C") : F("none (headless)"));
   Serial.println(F("MultyKey C3 ready. Serial: r=read, w=write, e=emulate, x=stop"));
 }
 
@@ -77,7 +79,7 @@ bool SaveKeyMenu() {
 
   byte keyInCell[8];
   for (int i = 0; i < 8; i++) {
-   // keyInCell[i] = EEPROM[(cellNumber + 1) * 8 + i];
+    keyInCell[i] = EEPROM.read((cellNumber + 1) * 8 + i);
   }
 
   String pageInfo[5] = { "", "Ключ", touchMemory.Key.GetKeyStr() , "Данные в ячейке:", touchMemory.Key.ByteToStrKey(keyInCell)};
@@ -255,6 +257,7 @@ void handleSerial() {
       Serial.print(F(" cells="));
       Serial.println(touchMemory.rfid.halfCells);
     }
+    touchMemory.rfid.fieldOff();
   } else if (c == 'i') {
     Wire.begin(8, 9);
     int found = 0;

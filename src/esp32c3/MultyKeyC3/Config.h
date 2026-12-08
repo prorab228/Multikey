@@ -22,6 +22,8 @@
 #define PIN_BTN_UP 5
 #define PIN_BTN_PRESS 7
 #define PIN_BTN_DOWN 10
+#define PIN_OLED_SDA 8
+#define PIN_OLED_SCL 9
 
 // 1 — включить эмуляцию Dallas через OneWireHub (на ядре 3.x требуется
 // подмена microsecondsToClockCycles, см. iButton.h).

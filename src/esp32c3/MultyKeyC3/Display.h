@@ -38,8 +38,10 @@
 
 
 #include "pins_arduino.h"
+#include <Wire.h>
 #include <GyverOLED.h>
 #include <Ticker.h>
+#include "Config.h"
 
 #define VERSION "  1.4.0"
 #define TICK_TIME 500
@@ -117,9 +119,12 @@ Ticker blinker;
 class DisplayMenu {
   public:
     int selectMenu = 0;
+    bool hasDisplay = false;
 
-   
-    
+    static bool i2cPresent(uint8_t addr) {
+      Wire.beginTransmission(addr);
+      return Wire.endTransmission() == 0;
+    }
 
   void init(bool reverse = false) {
     //#ifdef BUTTON_INPUT
@@ -130,7 +135,12 @@ class DisplayMenu {
 
     blinker.attach_ms(10, timerIsr);
 
-    oled.init();
+    // Если OLED нет — работаем headless, только Serial/кнопки.
+    Wire.begin(PIN_OLED_SDA, PIN_OLED_SCL);
+    hasDisplay = i2cPresent(0x3C);
+    if (!hasDisplay) return;
+
+    oled.init(PIN_OLED_SDA, PIN_OLED_SCL);
 
       oled.flipH(reverse);
       oled.flipV(reverse);
@@ -148,6 +158,7 @@ class DisplayMenu {
   }
 
   void PrintMessageDisplay(String message, int pos = 2) {
+    if (!hasDisplay) return;
     oled.setCursor(0, pos);
     oled.print(message);
     oled.update();
@@ -164,6 +175,7 @@ class DisplayMenu {
   }
 
   void ClearDisplay() {
+    if (!hasDisplay) return;
     oled.clear();  // очистка
     oled.home();   // курсор в 0,0
     oled.print("MultyKey");
@@ -175,6 +187,7 @@ class DisplayMenu {
 
   //выводим только 5 пунктов меню
   void ShowMenu(String Menu[], int len, int select) {
+    if (!hasDisplay) return;
 
     byte page =select/DISPLAY_LINES_COUNT; //Просто делением определяем какую страницу надо выдать
 
@@ -261,15 +274,17 @@ class DisplayMenu {
   {
     if (/*tickAllowed() ||*/ ShowPageAllowed || update) //рисуется долго, чтоб кнопка нормально читалась
     { 
-      ClearDisplay();
-      oled.setCursor(0, 1);
-      oled.print(header);
-      for (int i = 0; i < len; i++) 
-      {
-        oled.setCursor(0, 2 + i);
-        oled.print(lines[i]);
+      if (hasDisplay) {
+        ClearDisplay();
+        oled.setCursor(0, 1);
+        oled.print(header);
+        for (int i = 0; i < len; i++) 
+        {
+          oled.setCursor(0, 2 + i);
+          oled.print(lines[i]);
+        }
+        oled.update();
       }
-      oled.update();
       ShowPageAllowed = false;
     }
 
