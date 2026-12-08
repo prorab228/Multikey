@@ -80,6 +80,8 @@ public:
     _click = false;
     _hold = false;
   }
+  // Для проверки меню по Serial без физических кнопок.
+  void simulateClick() { _click = true; }
 
 private:
   uint8_t _pin;

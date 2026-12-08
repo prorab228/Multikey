@@ -1,6 +1,7 @@
 #include "Display.h"
 //#include "iButton.h"
 #include "TouchMemory.h"
+#include <Wire.h>
 
 DisplayMenu displayMenu;
 TouchMemory touchMemory;
@@ -254,6 +255,47 @@ void handleSerial() {
       Serial.print(F(" cells="));
       Serial.println(touchMemory.rfid.halfCells);
     }
+  } else if (c == 'i') {
+    Wire.begin(8, 9);
+    int found = 0;
+    for (uint8_t a = 1; a < 127; ++a) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() == 0) {
+        Serial.print(F("I2C: 0x"));
+        Serial.println(a, HEX);
+        ++found;
+      }
+    }
+    if (!found) Serial.println(F("I2C: none"));
+  } else if (c == 'j') {
+    byte b[8];
+    if (touchMemory.ibutton.Search(b)) {
+      Serial.print(F("iButton: "));
+      Serial.println(touchMemory.Key.ByteToStrKey(b));
+    } else {
+      Serial.println(F("iButton: none"));
+    }
+  } else if (c == 'p') {
+    touchMemory.SaveKeyInEEPROM(0);
+    Serial.println(F("EEPROM: saved cell 0"));
+  } else if (c == 'l') {
+    touchMemory.ReadKeyInEEPROM(0);
+    Serial.print(F("EEPROM: "));
+    Serial.println(touchMemory.Key.GetKeyStr());
+  } else if (c == 'u') {
+    bt_up.simulateClick();
+    Serial.println(F("btn up"));
+  } else if (c == 'd') {
+    bt_down.simulateClick();
+    Serial.println(F("btn down"));
+  } else if (c == 'c') {
+    bt_press.simulateClick();
+    Serial.println(F("btn press"));
+  } else if (c == '?') {
+    Serial.print(F("menu="));
+    Serial.print(displayMenu.selectMenu);
+    Serial.print(F(" page="));
+    Serial.println(isPage ? 1 : 0);
   } else if (c == 'w') {
     bool ok = touchMemory.WriteKey();
     Serial.print(F("WRITE: "));

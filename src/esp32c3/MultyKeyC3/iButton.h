@@ -5,8 +5,14 @@
 #include "Config.h"
 
 #if MULTYKEY_ONEWIRE_EMU
-#include "OneWireHub.h"
-#include "DS2401.h"  // Serial Number
+#include <Arduino.h>
+// На ESP32 clockCyclesPerMicrosecond() — runtime-функция, поэтому
+// constexpr-литералы OneWireHub не собираются на GCC 13. Фиксируем 160 МГц.
+#undef microsecondsToClockCycles
+#define microsecondsToClockCycles(a) ((a) * 160L)
+// Локальная минимальная копия OneWireHub (GPLv3) с этим же фиксом.
+#include "src/OneWireHub/OneWireHub.h"
+#include "src/OneWireHub/DS2401.h"  // Serial Number
 #endif
 
 #define iButtonPort PIN_IBUTTON

@@ -23,6 +23,6 @@
 #define PIN_BTN_PRESS 7
 #define PIN_BTN_DOWN 10
 
-// 1 — включить эмуляцию Dallas через OneWireHub (на ядре 3.x библиотека
-// требует патча, поэтому по умолчанию выключена; чтение/запись работают).
-#define MULTYKEY_ONEWIRE_EMU 0
+// 1 — включить эмуляцию Dallas через OneWireHub (на ядре 3.x требуется
+// подмена microsecondsToClockCycles, см. iButton.h).
+#define MULTYKEY_ONEWIRE_EMU 1
