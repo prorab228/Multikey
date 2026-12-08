@@ -301,6 +301,10 @@ void handleSerial() {
     Serial.print(F("WRITE: "));
     Serial.println(ok ? F("OK") : F("FAIL"));
     Serial.println(touchMemory.message);
+  } else if (c == 'z') {
+    byte k[8] = {0x01, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77};
+    touchMemory.Key.SetKey(k);
+    Serial.println(F("test Dallas key set"));
   } else if (c == 'e') {
     touchMemory.EmulateKey();
     Serial.println(F("EMU"));
