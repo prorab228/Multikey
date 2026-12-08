@@ -1,0 +1,261 @@
+#include "Display.h"
+//#include "iButton.h"
+#include "TouchMemory.h"
+
+DisplayMenu displayMenu;
+TouchMemory touchMemory;
+
+///////////КЛЮЧИ///////////
+int keyCount = 12;
+
+// Ключи по умолчанию пустые. Добавьте свои через меню устройства.
+byte keys[12][8] = {};
+String names[12] = {
+    "Ключ 1", "Ключ 2", "Ключ 3", "Ключ 4",
+    "Ключ 5", "Ключ 6", "Ключ 7", "Ключ 8",
+    "Ключ 9", "Ключ 10", "Ключ 11", "Ключ 12"
+};
+
+void setup() {
+  // dsSlave.debug = true;
+  // dsSlave.fullCommand = false;
+  EEPROM.begin(512);
+  touchMemory.ReadKeyInEEPROM(0); // читаем самый первый ключ в память
+  touchMemory.Key.GetKey(keys[0]); //Получаем ключ
+
+  Serial.begin(921600);
+  displayMenu.init(true);
+  pinMode(A0, INPUT);
+}
+
+bool isReading = false;
+
+//Меню чтения ключей
+bool ReadingKeyMenu() {
+  if (touchMemory.readKey()) //Если ключ прочитан меняем страницу
+  {
+    touchMemory.Key.GetKey(keys[0]);
+    isReading = true;
+  }
+
+  if (isReading) {
+    String pageInfo[5] = { "Ключ", touchMemory.Key.GetKeyStr() ,touchMemory.Key.GetKeyTypeStr(),"", touchMemory.message}; //Формирование страницы. Каждая строка, это строка на экране
+    if (displayMenu.ShowPage("Reading....", pageInfo, 5, true) == 2) { 
+      isReading = false;
+      return true;
+    }
+  } else {
+    String pageInfo[0] = {};
+    if (displayMenu.ShowPage("Reading....", pageInfo, 0) == 2) {
+      isReading = false;
+      return true;
+    }
+  }
+  return false;
+}
+
+int keyInd = 0; //меняется в эмуляции
+
+bool WritingKeyMenu() {
+  touchMemory.Key.SetKey(keys[keyInd]);
+  touchMemory.WriteKey();
+  String pageInfo[4] = { "Ключ", touchMemory.Key.GetKeyStr() ,"",touchMemory.message};
+  if (displayMenu.ShowPage("Writing....", pageInfo, 4, true) == 2) return true;
+  
+  
+ // eb.tick();
+  return false;
+}
+
+signed char cellsCount = 10;
+signed char cellNumber = 0;
+
+bool SaveKeyMenu() {
+
+  byte keyInCell[8];
+  for (int i = 0; i < 8; i++) {
+    keyInCell[i] = EEPROM[(cellNumber + 1) * 8 + i];
+  }
+
+  String pageInfo[5] = { "", "Ключ", touchMemory.Key.GetKeyStr() , "Данные в ячейке:", touchMemory.Key.ByteToStrKey(keyInCell)};
+  int d = displayMenu.ShowPage("Записать в ячейку " + String(cellNumber), pageInfo, 5);
+  if (d == 2) {
+    touchMemory.SaveKeyInEEPROM(cellNumber);
+    return true;
+  }
+  if (d == -1) cellNumber--;
+  if (d == 1) cellNumber++;
+  if (cellNumber >= cellsCount) cellNumber = 0;
+  if (cellNumber < 0) cellNumber = cellsCount - 1;
+
+ // eb.tick();
+  return false;
+}
+
+bool ReadEEPROMKeyMenu() {
+ /* byte key[8];
+  for (int i = 0; i < 8; i++) {
+    key[i] = EEPROM[(cellNumber + 1) * 8 + i];
+  }*/
+  touchMemory.ReadKeyInEEPROM(cellNumber);
+  String pageInfo[3] = { "", "Ключ", touchMemory.Key.GetKeyStr() };
+  int d = displayMenu.ShowPage("Ячейка " + String(cellNumber), pageInfo, 3);
+  if (d == 2) {
+    touchMemory.ReadKeyInEEPROM(cellNumber);
+    touchMemory.Key.GetKey(keys[0]);
+    return true;
+  }
+  if (d == -1) cellNumber--;
+  if (d == 1) cellNumber++;
+  if (cellNumber >= cellsCount) cellNumber = 0;
+  if (cellNumber < 0) cellNumber = cellsCount - 1;
+
+// eb.tick();
+  return false;
+}
+
+////////ЭМУЛЯЦИЯ///////
+
+bool emulateKeyMenu() {
+  
+  touchMemory.Key.SetKey(keys[keyInd]);
+  touchMemory.EmulateKey();
+
+  String pageInfo[5] = { "", "Ключ " + names[keyInd], touchMemory.Key.GetKeyStr(), "", "<Пред " + String(keyInd + 1) + " След>" };
+  int d = displayMenu.ShowPage("Emulating.....", pageInfo, 5);
+
+  if(d!=0) touchMemory.StopEmulate(); // Ксли произошло какое либо действие, отанавливаем текущую эмуляцию
+  
+  if (d == 2) {
+   // touchMemory.KeyDetach() ;
+    return true;
+  }
+  if (d == -1) keyInd--;
+  if (d == 1) keyInd++;
+  if (keyInd >= keyCount) keyInd = 0;
+  if (keyInd < 0) keyInd = keyCount - 1;
+
+  return false;
+}
+
+byte keyType = 1;
+byte byteNum = 0;
+
+byte key[8] = { 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+bool KeyInputMenu() {
+Serial.println("KeyInputMenu");
+  String keyTypeStr = "dallas";
+  switch (keyType) {
+      case 1:
+        key[0] = 0x01;
+        keyTypeStr = "dallas";
+        break;
+      case 2:
+        key[0] = 0x20;
+        keyTypeStr = "metacom";
+        break;
+      case 3:
+        key[0] = 0x10;
+        keyTypeStr = "cyfral";
+        break;      
+      case 4:
+        key[0] = 0xFF;
+        keyTypeStr = "EMmarine";
+        break;      
+      default:
+        break;
+    }    
+
+//Получаем ключ в формате строки для вывода
+  String keyStr = "";
+  for(int i = 0; i < byteNum; i++) 
+  {
+    keyStr+=String(key[i],HEX);
+    keyStr += " ";
+  }
+  keyStr+="|" +String(key[byteNum],HEX)+"|";
+
+  for(int i = byteNum+1; i < 8; i++) 
+  {
+    keyStr+=String(key[i],HEX);
+    keyStr += " ";
+  }
+
+
+  String pageInfo[5] = { " ", keyTypeStr, keyStr, "", "<Пред " + String(keyInd + 1) + " След>" };
+  int d = displayMenu.ShowPage("Установка ключа.....", pageInfo, 5);
+
+  
+  if (d == 2) {
+    byteNum ++;
+    if(byteNum >=8)
+    {
+      touchMemory.Key.SetKey(key);
+      touchMemory.Key.FixCrc(); // чтоб crc не вводить
+      touchMemory.Key.GetKey(keys[0]);
+      
+      keyType = 1;
+      byteNum = 0;
+      return true;
+    }
+    
+  }
+
+  if(byteNum==0)
+  {
+    if (d == -1) keyType--;
+    if (d == 1) keyType++;
+
+    if(keyType>4)keyType=1;
+    if(keyType<1)keyType=4;
+  }
+  else
+  {
+    Serial.println(touchMemory.Key.ByteToStrKey(key));
+    if (d == -1) key[byteNum]++;
+    if (d == 1) key[byteNum]--;
+    if (d == -10) key[byteNum]+=16;
+    if (d == 10) key[byteNum]-=16;
+  }
+  
+
+
+  return false;
+}
+
+bool isPage = false;
+void loop() {
+  String mainMenu[7] = { "Эмулировать", "Прочитать", "Записать", "Записать в память", "Считать из памяти", "Ввести ключ", "ТЕСТ" };
+
+ // Serial.println(displayMenu.selectMenu);
+  if (isPage) {
+    switch (displayMenu.selectMenu) {
+      case 0:
+        isPage = !emulateKeyMenu();
+        break;
+      case 1:
+        isPage = !ReadingKeyMenu();
+        break;
+      case 2:
+        isPage = !WritingKeyMenu();
+        break;
+      case 3:
+        isPage = !SaveKeyMenu();
+        break;
+      case 4:
+        isPage = !ReadEEPROMKeyMenu();
+        break;
+      case 5:
+        isPage = !KeyInputMenu();
+        break;
+      default:
+        // statements
+        break;
+    }
+  } else if (displayMenu.MenuHandler(mainMenu, 7)) {
+    touchMemory.ClearMessage();
+    isPage = true;
+    delay(10);
+  }
+}
+

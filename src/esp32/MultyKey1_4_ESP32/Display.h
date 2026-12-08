@@ -1,0 +1,266 @@
+#include "esp32-hal-gpio.h"
+/*class Button
+{
+  int Pin;
+  bool Click = false;
+  public:
+  Button(int pin)
+  {
+    Pin = pin;
+
+  }
+
+  void clear()
+  {
+    Click = false;
+  }
+
+
+  bool click()
+  {
+    return Click;
+  }
+
+  bool hold()
+  {
+    return false;
+  }
+
+  void tickRaw()
+  {
+    if(Click == false)
+    {
+      Click = digitalRead(Pin);
+    }
+  }
+
+};*/
+
+
+#include "pins_arduino.h"
+#include <GyverOLED.h>
+#include <EncButton.h>
+#include <Ticker.h>
+
+#define VERSION "  1.4.0"
+#define TICK_TIME 500
+#define DISPLAY_LINES_COUNT 5 //для 128x64
+
+#define BUTTON_INPUT  //через кнопки или энкодер
+//GyverOLED<SSH1106_128x64> oled;
+//GyverOLED<SSD1306_128x32, OLED_BUFFER> oled;
+GyverOLED<SSD1306_128x64, OLED_BUFFER> oled(0x3C); 
+
+//#ifdef BUTTON_INPUT
+  Button bt_up(5); 
+  Button bt_press(7); 
+  Button bt_down(10); 
+/*#else
+  EncButton eb(12, 14, 13); //vemos
+#endif*/
+//EncButton eb(D7,D6,D5); //encA, encB, btn //nodemcu
+Ticker blinker;
+//Фигачим прерывание
+    void timerIsr()
+    {
+   // #ifdef BUTTON_INPUT
+      bt_up.tickRaw();
+      bt_press.tickRaw(); 
+      bt_down.tickRaw();
+  /*  #else
+      eb.tickRaw();
+      #endif*/
+    }
+
+class DisplayMenu {
+  public:
+    int selectMenu = 0;
+
+   
+    
+
+  void init(bool reverse = false) {
+    //#ifdef BUTTON_INPUT
+      pinMode(5, INPUT_PULLUP);
+      pinMode(6, INPUT_PULLUP);
+      pinMode(7, INPUT_PULLUP);
+    //#endif
+
+    blinker.attach_ms(10, timerIsr);
+
+    oled.init();
+
+      oled.flipH(reverse);
+      oled.flipV(reverse);
+
+    //oled.setContrast(255);
+    oled.clear();  // очистка   
+    oled.setScale(2);
+    oled.setCursor(2, 2);
+    oled.print(" MultyKey");
+    oled.setCursor(3, 4);
+    oled.print(VERSION);
+    oled.update();
+    oled.setScale(1);
+    //delay(500);
+  }
+
+  void PrintMessageDisplay(String message, int pos = 2) {
+    oled.setCursor(0, pos);
+    oled.print(message);
+    oled.update();
+  }
+
+  #define VREF 3.3      // точное напряжение на пине 5V (в данном случае зависит от стабилизатора на плате Arduino)
+  #define DIV_R1 1000.  // точное значение 10 кОм резистора
+  #define DIV_R2 4000.   // точное значение 4.7 кОм резистора
+  float getVin()
+  {
+    return (float)analogRead(0) * VREF * ((DIV_R1 + DIV_R2) / DIV_R2) / 1024;;
+  }
+
+  void ClearDisplay() {
+    oled.clear();  // очистка
+    oled.home();   // курсор в 0,0
+    oled.print("MultyKey");
+    oled.print(VERSION);
+    oled.print(" ");
+    oled.print(getVin());
+    oled.fastLineH(10, 10, 118, 1); 
+  }
+
+  //выводим только 5 пунктов меню
+  void ShowMenu(String Menu[], int len, int select) {
+
+    byte page =select/DISPLAY_LINES_COUNT; //Просто делением определяем какую страницу надо выдать
+
+    for (int i = 0; i < DISPLAY_LINES_COUNT; i++) {
+      if(i+page*DISPLAY_LINES_COUNT < len)
+      {
+        String message = Menu[i+page*DISPLAY_LINES_COUNT];
+
+        if (i+page*DISPLAY_LINES_COUNT == select) message = '>' + message;
+        else message = ' ' + message;
+
+        oled.setCursor(0, i + 2);
+        oled.print(message);
+      }
+      
+      
+    }
+    //aфигачим полосу прокрутки
+    byte pos = 50*(float(select)/len)+15;
+  //  Serial.println(pos);
+    oled.fastLineV(127, pos-4, pos+4, 1);
+    oled.update();
+  }
+
+  bool ShowMenuAllowed = true; // работает лучше
+  int MenuHandler(String Menu[], int len) {
+    ClearDisplay();
+    if(ShowMenuAllowed)
+        {
+          ShowMenu(Menu, len, selectMenu);
+          ShowMenuAllowed = false;
+        }
+    bool result = false;
+   // #ifdef BUTTON_INPUT
+          if (bt_up.click() || bt_press.click() || bt_down.click()) {
+          if (bt_up.click()) selectMenu -= 1;
+          if (bt_down.click()) selectMenu += 1;
+
+          if (selectMenu < 0) selectMenu = len - 1;
+          if (selectMenu >= len) selectMenu = 0;
+
+          
+          
+          
+          if (bt_press.click()) result = true; 
+
+          bt_up.clear();
+          bt_down.clear();
+          bt_press.clear();
+          ShowMenuAllowed = true;
+          
+        }
+   /* #else
+      if (eb.left() || eb.right()  || eb.press()) {
+        if (eb.left()) selectMenu -= 1;
+        if (eb.right()) selectMenu += 1;
+        if (selectMenu < 0) selectMenu = len - 1;
+        if (selectMenu >= len) selectMenu = 0;
+
+        if (eb.press()) result =  true;
+        eb.clear();
+        ShowMenuAllowed = true;
+      }
+
+    #endif*/
+
+    return result;
+  }
+
+  unsigned long time = 0;
+
+  bool tickAllowed() {
+    if(millis() - time >= TICK_TIME) {
+      time = millis();
+      //Serial.println("tickAllowed");
+      //Serial.println(time);
+      return true;
+    }
+    return false;
+  }
+
+  bool ShowPageAllowed = true; // работает лучше
+  int ShowPage(String header, String lines[], int len, bool update = false) //Заголовок, страницы и нужно ли обновить
+  {
+    if (/*tickAllowed() ||*/ ShowPageAllowed || update) //рисуется долго, чтоб кнопка нормально читалась
+    { 
+      ClearDisplay();
+      oled.setCursor(0, 1);
+      oled.print(header);
+      for (int i = 0; i < len; i++) 
+      {
+        oled.setCursor(0, 2 + i);
+        oled.print(lines[i]);
+      }
+      oled.update();
+      ShowPageAllowed = false;
+    }
+
+   
+    signed char result = 0;
+
+    //#ifdef BUTTON_INPUT
+     /* if (bt_up.tick() || bt_press.tick() || bt_down.tick()) {
+        ShowPageAllowed = true;
+        if (bt_up.click()) return -1;
+        if (bt_down.click()) return 1;
+        if (bt_press.click()) return  2;
+        //delay(10);
+      }*/
+      
+      if (bt_up.click()) {ShowPageAllowed = true; result = -1;}
+      if (bt_down.click()) {ShowPageAllowed = true; result = 1;}
+      if (bt_up.hold()) {ShowPageAllowed = true; result = -10;}
+      if (bt_down.hold()) {ShowPageAllowed = true; result = 10;}
+      if (bt_press.click()) {ShowPageAllowed = true; result =  2;}
+      bt_up.clear();
+      bt_down.clear();
+      bt_press.clear();
+      
+
+   /* #else
+      if (eb.left()||eb.right()||eb.press()) {
+        ShowPageAllowed = true;       
+        if (eb.left()) result = -1;
+        if (eb.right()) result = 1;
+        if (eb.press()) result =  2;
+        eb.clear();      
+      }
+      
+    #endif*/
+    return result;
+  }
+};
