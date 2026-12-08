@@ -18,8 +18,9 @@
 |---|---|---|
 | [`src/arduino/MultyKey1_4`](src/arduino/MultyKey1_4) | Arduino | Основная прошивка: чтение/эмуляция TouchMemory и Em-Marine, OLED, энкодер, EEPROM |
 | [`src/esp32/MultyKey1_4_ESP32`](src/esp32/MultyKey1_4_ESP32) | ESP32 | То же для ESP32 |
+| [`src/esp32c3/EmMarineReaderC3`](src/esp32c3/EmMarineReaderC3) | **ESP32-C3** | **Чтение EM-Marine / EM4100, 125 кГц.** Отдельный RFID-тракт: новый декодер, не требует библиотек |
 | [`src/esp8266/EmMarineESP8266`](src/esp8266/EmMarineESP8266) | ESP8266 | Чтение и эмуляция Em-Marine, 125 кГц |
-| [`src/esp32/EmMarineESP32`](src/esp32/EmMarineESP32) | ESP32 | Экспериментальный вариант Em-Marine |
+| [`src/esp32/EmMarineESP32`](src/esp32/EmMarineESP32) | ESP32 | Экспериментальный вариант Em-Marine для классического ESP32 |
 | [`src/experimental/emulateMifare`](src/experimental/emulateMifare) | Arduino + PN532 | Экспериментальная эмуляция NFC-метки / NDEF, не полный Mifare Classic |
 
 ### Поддерживаемые ключи
@@ -29,7 +30,7 @@
 | TouchMemory Dallas (DS1990/DS2401) | да | да |
 | Metacom (1233KT2) | да | да |
 | Cyfral (1233KT1) | да | да |
-| Em-Marine / EM4102, 125 кГц | да | да |
+| Em-Marine / EM4102, 125 кГц | да (ESP8266, ESP32-C3) | да |
 | Mifare Classic | нет | экспериментальная NFC-эмуляция |
 
 Контактные ключи читаются через 1-Wire/токовый интерфейс, Em-Marine — через
@@ -49,7 +50,87 @@
 - `GyverOLED`, `EncButton` — экран и энкодер в `MultyKey1_4`;
 - `EEPROM` — хранение ключей;
 - для ESP32 — локальный `AnalogReadFast.h` и встроенные ADC/WiFi;
-- для `emulateMifare` — `PN532`, `emulatetag`, `NdefMessage`.
+- для `emulateMifare` — `PN532`, `emulatetag`, `NdefMessage`;
+- для `src/esp32c3/EmMarineReaderC3` внешние библиотеки **не нужны** — только ядро ESP32 3.x.
+
+## ESP32-C3: чтение RFID (Em-Marine, 125 кГц)
+
+`src/esp32c3/EmMarineReaderC3` — самостоятельный скетч чтения EM-Marine /
+EM4100. Он не трогает OLED, кнопки и контактные ключи: удобно сначала
+проверить именно RFID-тракт, а потом переносить модуль `EmMarineC3.h`
+в основную прошивку.
+
+**Настройки Arduino IDE:**
+
+- плата — `ESP32C3 Dev Module`;
+- ядро ESP32 — 3.x (проверено на 3.1.3);
+- `USB CDC On Boot: Enabled` — иначе `Serial` уходит в UART0 (GPIO20/21),
+  а в USB-порту будет только загрузочный лог ROM;
+- скорость Serial — `115200`.
+
+**Подключение** (как в старом `EmMarineESP32`: `FreqGen 1`, `ADC1_CHANNEL_0`):
+
+| Сигнал | GPIO C3 | Комментарий |
+|---|---|---|
+| CL (катушка, 125 кГц) | GPIO1 | выход LEDC, меандр 50 % |
+| DAT (выход детектора) | GPIO0 | ADC1_CHANNEL_0, только GPIO0…GPIO4 |
+| GND | GND | общий |
+
+Схема аналогового детектора — [`docs/reader-schematic.png`](docs/reader-schematic.png).
+
+**Что выводит:**
+
+```
+MultyKey EM-Marine reader for ESP32-C3
+CL/coil -> GPIO1, DAT/ADC -> GPIO0
+Field ON, waiting for key...
+
+KEY : FF 8C A6 4A 98 F8 CA 96
+ID  : 878082202 (0x3456789A), version 0x12
+NUM : 878082202
+DIAG: dt=40.0us swing=345 edges=500 cells=639
+```
+
+`KEY` — те же 8 байт, что MultyKey хранит в EEPROM и показывает в меню
+«Прочитать»; их можно ввести вручную через «Ввести ключ» → `EMmarine`.
+`DIAG` — период опроса АЦП, размах огибающей и число восстановленных
+полубитов; по ним видно, жив ли детектор (при слабом сигнале `swing`
+будет маленьким, при отсутствии ключа — около нуля).
+
+Если ключа нет, раз в 2 секунды печатается диагностика `no key: ...`.
+Команды в Serial Monitor: `d` — сырые отсчёты АЦП, `h` — восстановленные
+полубиты, `f` — скважность поля 50 % → 25 % → 12.5 % (если детектор
+перегружен близко поднесённым ключом).
+
+Алгоритм: 4096 отсчётов АЦП (~164 мс) → поиск фронтов огибающей с
+гистерезисом и подвыборочной интерполяцией → восстановление полубитов
+Manchester (256 мкс) → перебор выравниваний, 9 стартовых единиц,
+чётность 10 строк и 4 столбцов, стоп-бит. Проверка кадра реализована
+корректно, без старой ошибки приоритетов операторов в `vertEvenCheck`.
+
+### Мониторинг Serial
+
+Вывод можно смотреть не только в Arduino IDE:
+
+```powershell
+# C3, слушать до Ctrl+C, лог в logs\c3.log
+.\tools\serial-monitor.ps1 -Port COM3 -Baud 115200 -NoReset -Log logs\c3.log
+
+# старый MultyKey / ESP8266
+.\tools\serial-monitor.ps1 -Port COM4 -Baud 921600 -Log logs\old.log
+```
+
+Или двойным кликом: [`tools/monitor-c3.cmd`](tools/monitor-c3.cmd) /
+[`tools/monitor-old.cmd`](tools/monitor-old.cmd). Подробности —
+[`tools/README.md`](tools/README.md).
+
+### Про «другие» 125 кГц ключи
+
+Не каждый 125 кГц брелок — EM4100. Проверка кадра (9 стартовых единиц,
+чётность, стоп-бит) отбрасывает чужие протоколы. Один из подопытных
+брелоков давал стабильный 64-битный Manchester-кадр, но без 9 стартовых
+единиц ни в одном повороте — это не EM-Marine, и декодер его не принимает.
+Для такого ключа нужен отдельный протокол/даташит.
 
 ## Схема
 
@@ -63,9 +144,14 @@
 
 ## Ограничения
 
-- ESP8266 — основная и наиболее стабильная платформа для Em-Marine.
-- ESP32: чтение EM4102 работает нестабильно, часть ключей читается с ошибками;
-  эмуляция работает.
+- ESP8266 — самая обкатанная платформа для Em-Marine (чтение и эмуляция).
+- ESP32 (классический): чтение EM4102 работает нестабильно, часть ключей
+  читается с ошибками; эмуляция работает. Прошивка `MultyKey1_4_ESP32`
+  рассчитана на ядро 2.x — на ядре 3.x она не собирается из-за
+  `GyverIO`, `OneWireHub` и удалённого `analogSetClockDiv`.
+- ESP32-C3: чтение EM-Marine проверено на живой плате (ключ
+  `FF 8C A6 4A 98 F8 CA 96`, `dt=40 мкс`, стабильный захват). Эмуляция
+  в C3-скетч пока не входит — это следующий шаг.
 - Mifare Classic полноценно не реализован; `emulateMifare` — эксперимент с NDEF.
 - Устройство не заменяет штатные средства доступа и не гарантирует
   совместимость со всеми считывателями.

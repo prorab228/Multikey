@@ -6,3 +6,5 @@
 !src/**
 !docs/
 !docs/**
+!tools/
+!tools/**
