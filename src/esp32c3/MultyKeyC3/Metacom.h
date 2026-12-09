@@ -25,14 +25,18 @@ public:
 
   void StopEmulate()
   {
+#if MULTYKEY_USE_LIFT
     pinMode(LiftingPort, INPUT);
+#endif
     pinMode(EmulatePort, INPUT);
   }
 
   void Emulate(byte Key[8]) { //оказывается если ключ не будет подаваться непрерывно, домофон что-то заподозрит
     //все подтяжки
     pinMode(EmulatePort, OUTPUT);
+#if MULTYKEY_USE_LIFT
     pinMode(LiftingPort, OUTPUT);
+#endif
     for(int i=0;i<10;i++)
     {
       SendKey(Key);
@@ -41,7 +45,9 @@ public:
 
   void SendKey(byte Key[8]) {
     
+#if MULTYKEY_USE_LIFT
     digitalWrite(LiftingPort, 0);
+#endif
 
     //Бит синхронизации и стартовое слово
     digitalWrite(EmulatePort, 0);

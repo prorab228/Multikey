@@ -24,7 +24,9 @@ public:
   }
   void SendKey(byte Key[8]) {
 
+#if MULTYKEY_USE_LIFT
     digitalWrite(LiftingPort, 0);
+#endif
     //стартовое слово
     SendBitCyfral(0);
     SendBitCyfral(0);
@@ -41,14 +43,18 @@ public:
   }
 
   void Emulate(byte Key[8]) {
+#if MULTYKEY_USE_LIFT
     pinMode(LiftingPort, OUTPUT);
+#endif
     pinMode(EmulatePort, OUTPUT);
     for (int i = 0; i < 10; i++) {
       SendKey(Key);
     }
   }
   void StopEmulate() {
+#if MULTYKEY_USE_LIFT
     pinMode(LiftingPort, INPUT);
+#endif
     pinMode(EmulatePort, INPUT);
   }
 

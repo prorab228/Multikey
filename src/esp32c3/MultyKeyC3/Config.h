@@ -16,7 +16,7 @@
 #define PIN_RFID_CL 1    // катушка 125 кГц (CL)
 #define PIN_RFID_DAT 0   // выход детектора (DAT), только GPIO0..GPIO4
 #define PIN_IBUTTON 3    // 1-Wire данные
-#define PIN_IBUTTON_LIFT 6  // сильная подтяжка (active HIGH); нужна для записи Dallas
+#define PIN_IBUTTON_LIFT 6  // опциональная сильная подтяжка (MULTYKEY_USE_LIFT)
 // 0 — отдельный ADC-пин GPIO4 (как в оригинале, надёжнее).
 // 1 — АЦП на том же GPIO3, что и Dallas: меньше один пин, но аналоговая
 //     обвязка должна быть высокоомной и учитывать подтяжку 4.7 кОм.
@@ -34,6 +34,13 @@
 #define PIN_BTN_DOWN 10
 #define PIN_OLED_SDA 8
 #define PIN_OLED_SCL 9
+
+// 1 — распаян транзистор сильной подтяжки на GPIO6 (ревизия 1.4).
+// 0 — LIFT не нужен: в ранних версиях (1.2.2/1.3.2) его не было,
+//     запись/эмуляция работали на обычной подтяжке 4.7 кОм.
+#ifndef MULTYKEY_USE_LIFT
+#define MULTYKEY_USE_LIFT 0
+#endif
 
 // 1 — включить эмуляцию Dallas через OneWireHub (на ядре 3.x требуется
 // подмена microsecondsToClockCycles, см. iButton.h).
