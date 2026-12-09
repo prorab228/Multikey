@@ -16,7 +16,7 @@
 #define PIN_RFID_CL 1    // катушка 125 кГц (CL)
 #define PIN_RFID_DAT 0   // выход детектора (DAT), только GPIO0..GPIO4
 #define PIN_IBUTTON 3    // 1-Wire данные
-#define PIN_IBUTTON_LIFT 6  // подтяжка iButton к 1 при записи
+#define PIN_IBUTTON_LIFT 6  // сильная подтяжка (active HIGH); нужна для записи Dallas
 // 0 — отдельный ADC-пин GPIO4 (как в оригинале, надёжнее).
 // 1 — АЦП на том же GPIO3, что и Dallas: меньше один пин, но аналоговая
 //     обвязка должна быть высокоомной и учитывать подтяжку 4.7 кОм.
