@@ -6,7 +6,6 @@ public:
   int thresholdValue = 1000;
 #define CyfralPort PIN_CYFRAL_ADC
 #define EmulatePort PIN_EMULATE
-#define LiftingPort PIN_IBUTTON_LIFT
   
 
 
@@ -25,18 +24,11 @@ public:
 
   void StopEmulate()
   {
-#if MULTYKEY_USE_LIFT
-    pinMode(LiftingPort, INPUT);
-#endif
     pinMode(EmulatePort, INPUT);
   }
 
   void Emulate(byte Key[8]) { //оказывается если ключ не будет подаваться непрерывно, домофон что-то заподозрит
-    //все подтяжки
     pinMode(EmulatePort, OUTPUT);
-#if MULTYKEY_USE_LIFT
-    pinMode(LiftingPort, OUTPUT);
-#endif
     for(int i=0;i<10;i++)
     {
       SendKey(Key);
@@ -44,10 +36,6 @@ public:
   }
 
   void SendKey(byte Key[8]) {
-    
-#if MULTYKEY_USE_LIFT
-    digitalWrite(LiftingPort, 0);
-#endif
 
     //Бит синхронизации и стартовое слово
     digitalWrite(EmulatePort, 0);
@@ -188,17 +176,12 @@ unsigned long  GetLowPulseDuration(int Average = 510, unsigned long timeOut = 15
       buf[i] = 0;
     }
 
-   // pinMode(LiftingPort, OUTPUT);
- //   digitalWrite(LiftingPort, 0); //Подтягиваем к 0 чтоб легче читалось
-
     if (!read_metacom2(addr)) 
     {
-     // pinMode(LiftingPort, INPUT); //отпускаем порт
       return false; //Пытаемся прочитать
     }
     unsigned long tEnd = millis() + 100;
     while ((millis() < tEnd) && !read_metacom2(buf));
-    //pinMode(LiftingPort, INPUT); //отпускаем порт
 
     for (byte i = 0; i < 8; i++)
       if (addr[i] != buf[i]) return false;

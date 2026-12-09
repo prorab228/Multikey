@@ -16,7 +16,6 @@
 #endif
 
 #define iButtonPort PIN_IBUTTON
-#define LiftingPort PIN_IBUTTON_LIFT
 
 #if MULTYKEY_ONEWIRE_EMU
 auto hub = OneWireHub(iButtonPort);
@@ -356,10 +355,6 @@ public:
 
 
   bool WriteKey(KeyID key) {
-#if MULTYKEY_USE_LIFT
-    pinMode(LiftingPort,OUTPUT);
-    digitalWrite(LiftingPort,1); //Подтягиваем к 1 чтоб лучше писалось
-#endif
     int Check = 0;
     byte addr[8];
     if (!ibutton.search(addr)) {
@@ -388,9 +383,6 @@ public:
       else return write2iBtnRW1990_1_2_TM01(key, rwType);                                                          //пробуем прошить другие форматы
     }
 
-#if MULTYKEY_USE_LIFT
-    pinMode(LiftingPort,INPUT);
-#endif
   }
 
 

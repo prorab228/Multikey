@@ -161,7 +161,7 @@ test mode, пишет конфиг EM4100, затем блоки 1/2 и пров
 | Сигнал | GPIO C3 |
 |---|---|
 | RFID CL / DAT | 1 / 0 |
-| iButton data / lift | 3 / 6 |
+| iButton data | 3 (подтяжка 4.7 кОм) |
 | Metacom/Cyfral ADC / emulate | 4 / 3 |
 | Кнопки up / press / down | 5 / 7 / 10 |
 | OLED SDA / SCL | 8 / 9 (по умолчанию ядра C3) |
