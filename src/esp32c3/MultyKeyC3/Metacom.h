@@ -93,6 +93,17 @@ unsigned long  GetLowPulseDuration(int Average = 510, unsigned long timeOut = 15
   //Serial.println(halfT);
     return sum;
   }
+
+  void debugPulses() {
+    int aver = calcAverageU();
+    Serial.print(F("ti:"));
+    for (byte i = 0; i < 32; ++i) {
+      unsigned long ti = GetLowPulseDuration(aver);
+      Serial.print(' ');
+      Serial.print(ti);
+    }
+    Serial.println();
+  }
   int calcAverageP(int aver = 510) { // полупериод для метаком
    
     unsigned long tSt = 0;
@@ -111,7 +122,7 @@ unsigned long  GetLowPulseDuration(int Average = 510, unsigned long timeOut = 15
 
      /*Serial.print("Time =");
     Serial.println(ti);*/
-    if ((ti == 0) || (ti > 400)) return 2;
+    if ((ti == 0) || (ti > 900)) return 2;
     if (ti >= halfT * 2)
 
     {

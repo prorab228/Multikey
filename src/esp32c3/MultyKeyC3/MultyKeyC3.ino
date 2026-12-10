@@ -271,13 +271,58 @@ void handleSerial() {
     }
     if (!found) Serial.println(F("I2C: none"));
   } else if (c == 'j') {
+    Serial.print(F("iButton pin="));
+    Serial.println(digitalRead(PIN_IBUTTON));
     byte b[8];
-    if (touchMemory.ibutton.Search(b)) {
-      Serial.print(F("iButton: "));
+    if (touchMemory.ibutton.readRomRaw(b)) {
+      Serial.print(F("ROM: "));
       Serial.println(touchMemory.Key.ByteToStrKey(b));
+      Serial.print(F("crc="));
+      Serial.println(OneWireLite::crc8(b, 7) == b[7] ? F("OK") : F("BAD"));
     } else {
-      Serial.println(F("iButton: none"));
+      Serial.println(F("iButton: no presence"));
     }
+  } else if (c == 'k') {
+    // Проверка, что пин вообще может тянуть вниз и отпускаться.
+    pinMode(PIN_IBUTTON, OUTPUT);
+    digitalWrite(PIN_IBUTTON, LOW);
+    delay(2);
+    int lo3 = digitalRead(PIN_IBUTTON);
+    pinMode(PIN_IBUTTON, INPUT_PULLUP);
+    delay(2);
+    int hi3 = digitalRead(PIN_IBUTTON);
+    Serial.print(F("GPIO"));
+    Serial.print(PIN_IBUTTON);
+    Serial.print(F(" low="));
+    Serial.print(lo3);
+    Serial.print(F(" high="));
+    Serial.println(hi3);
+
+    pinMode(6, OUTPUT);
+    digitalWrite(6, LOW);
+    delay(2);
+    int lo6 = digitalRead(6);
+    pinMode(6, INPUT_PULLUP);
+    delay(2);
+    int hi6 = digitalRead(6);
+    Serial.print(F("GPIO6 low="));
+    Serial.print(lo6);
+    Serial.print(F(" high="));
+    Serial.println(hi6);
+  } else if (c == 'm') {
+    // Проверка Dallas на свободном GPIO6: перекинь DATA туда.
+    OneWireLite test(6);
+    byte b[8];
+    if (test.search(b)) {
+      Serial.print(F("GPIO6 ROM: "));
+      Serial.println(touchMemory.Key.ByteToStrKey(b));
+      Serial.print(F("crc="));
+      Serial.println(OneWireLite::crc8(b, 7) == b[7] ? F("OK") : F("BAD"));
+    } else {
+      Serial.println(F("GPIO6: no presence"));
+    }
+  } else if (c == 'n') {
+    touchMemory.metacom.debugPulses();
   } else if (c == 'p') {
     touchMemory.SaveKeyInEEPROM(0);
     Serial.println(F("EEPROM: saved cell 0"));

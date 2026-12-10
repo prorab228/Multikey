@@ -387,38 +387,56 @@ public:
 
 
 
-  bool Search(byte Key[8]) {
+    // Для диагностики: presence + сырой ROM без проверки CRC.
+  bool readRomRaw(byte *addr) {
+    if (!ibutton.reset()) return false;
+    ibutton.write(0x33);
+    ibutton.read_bytes(addr, 8);
+    return true;
+  }
+
+bool Search(byte Key[8]) {
     byte addr[8];
     if (!ibutton.search(addr)) {
       ibutton.reset_search();
       return false;
     }
+
+    // Ноль/FF — это не ключ, а висящая линия или ложное чтение.
+    if (addr[0] == 0x00 || addr[0] == 0xFF) {
+      Serial.println(F("iButton: invalid ROM"));
+      message = "invalid ROM";
+      return false;
+    }
+    if (OneWireLite::crc8(addr, 7) != addr[7]) {
+      Serial.println(F("CRC is not valid!"));
+      message = "CRC is not valid!";
+      return false;
+    }
+
     for (byte i = 0; i < 8; i++) {
       Serial.print(addr[i], HEX);
       Serial.print(":");
       Key[i] = addr[i];  // копируем прочтенный код в ReadID
     }
     if (addr[0] == 0x01) {  // это ключ формата dallas
-      if (OneWireLite::crc8(addr, 7) != addr[7]) {
-        Serial.println(F("CRC is not valid!"));
-        message = "CRC is not valid!";
-      }
+      Serial.println(F(" Type: Dallas"));
+      message = "Dallas";
       return true;
     }
     switch (addr[0] >> 4) {
       case 1:
         Serial.println(F(" Type: May be cyfral in dallas key"));
         message = "cyfral in dallas key";
-        break;
+        return true;
       case 2:
         Serial.println(F(" Type: May be metacom in dallas key"));
         message = "metacom in dallas key";
-        break;
-      case 3:
+        return true;
+      default:
         Serial.println(F(" Type: unknown family dallas"));
         message = "unknown family dallas";
-        break;
+        return false;
     }
-    return true;
   }
 };

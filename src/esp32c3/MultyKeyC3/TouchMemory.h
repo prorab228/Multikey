@@ -87,29 +87,28 @@ public:
   bool readKey() {
     byte buf[8];
     rfid.fieldOff();  // 125 кГц не мешает контактным ключам
+    delay(30);        // дать затухнуть контуру RFID
 
-    // RFID первым: Metacom/Cyfral перенастраивают ADC на CH4, после них
-    // RFID-канал CH0 может не читаться.
-    if (rfid.search(buf)) {  // RFID EM-Marine
+    // Сначала контактные ключи: поле RFID выключено и не лезет в ADC.
+    if (metacom.Search(buf) || cyfral.Search(buf)) {
+      Key.SetKey(buf);
+      lastWasRFID = false;
+      message = Key.GetKeyStr();
+      return true;
+    }
+
+    if (ibutton.Search(buf)) {
+      Key.SetKey(buf);
+      lastWasRFID = false;
+      return true;
+    }
+
+    // Только потом RFID.
+    if (rfid.search(buf)) {
       Key.SetKey(buf);
       lastWasRFID = true;
       message = "RFID EM-Marine";
       rfid.fieldOff();
-      return true;
-    }
-    rfid.fieldOff();
-
-    if (metacom.Search(buf) || cyfral.Search(buf)) {  // Если устройство подключено - считываем
-      KeyID k = Key.GetDallasKey();
-      message = k.GetKeyStr();
-      Key.SetKey(buf);
-      lastWasRFID = false;
-      return true;
-    }
-
-    if (ibutton.Search(buf)) {  // Если устройство подключено - считываем
-      Key.SetKey(buf);
-      lastWasRFID = false;
       return true;
     }
 

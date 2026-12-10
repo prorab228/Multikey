@@ -20,7 +20,7 @@
 // 1 — АЦП на том же GPIO3, что и Dallas: меньше один пин, но аналоговая
 //     обвязка должна быть высокоомной и учитывать подтяжку 4.7 кОм.
 #ifndef MULTYKEY_SHARED_CONTACT_ADC
-#define MULTYKEY_SHARED_CONTACT_ADC 0
+#define MULTYKEY_SHARED_CONTACT_ADC 1
 #endif
 #if MULTYKEY_SHARED_CONTACT_ADC
 #define PIN_CYFRAL_ADC PIN_IBUTTON
