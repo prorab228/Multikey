@@ -259,39 +259,17 @@ void handleSerial() {
     }
     touchMemory.rfid.fieldOff();
   } else if (c == 'i') {
-    // Ищем OLED на типовых парах I2C-пинов C3.
-    const uint8_t pairs[][2] = {{8, 9}, {4, 5}, {6, 7}, {2, 3}, {20, 21}};
-    for (byte p = 0; p < 5; ++p) {
-      Wire.end();
-      Wire.begin(pairs[p][0], pairs[p][1]);
-      delay(80);
-      int found = 0;
-      for (uint8_t a = 1; a < 127; ++a) {
-        Wire.beginTransmission(a);
-        if (Wire.endTransmission() == 0) {
-          Serial.print(F("I2C "));
-          Serial.print(pairs[p][0]);
-          Serial.print('/');
-          Serial.print(pairs[p][1]);
-          Serial.print(F(": 0x"));
-          Serial.println(a, HEX);
-          ++found;
-        }
-      }
-      if (!found) {
-        Serial.print(F("I2C "));
-        Serial.print(pairs[p][0]);
-        Serial.print('/');
-        Serial.print(pairs[p][1]);
-        Serial.println(F(": none"));
+    Wire.begin(PIN_OLED_SDA, PIN_OLED_SCL);
+    int found = 0;
+    for (uint8_t a = 1; a < 127; ++a) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() == 0) {
+        Serial.print(F("I2C: 0x"));
+        Serial.println(a, HEX);
+        ++found;
       }
     }
-    Wire.end();
-    Wire.begin(PIN_OLED_SDA, PIN_OLED_SCL);
-    pinMode(3, INPUT_PULLUP);
-    pinMode(5, INPUT_PULLUP);
-    pinMode(7, INPUT_PULLUP);
-    pinMode(10, INPUT_PULLUP);
+    if (!found) Serial.println(F("I2C: none"));
   } else if (c == 'j') {
     byte b[8];
     if (touchMemory.ibutton.Search(b)) {

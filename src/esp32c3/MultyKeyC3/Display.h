@@ -137,23 +137,8 @@ class DisplayMenu {
 
     // Если OLED нет — работаем headless, только Serial/кнопки.
     Wire.begin(PIN_OLED_SDA, PIN_OLED_SCL);
-    // Некоторым SSD1306 нужно время после подачи питания.
-    for (byte i = 0; i < 5 && !hasDisplay; ++i) {
-      delay(60);
-      hasDisplay = i2cPresent(0x3C);
-    }
-    if (!hasDisplay) {
-      Serial.print(F("OLED: 0x3C not found on SDA="));
-      Serial.print(PIN_OLED_SDA);
-      Serial.print(F(" SCL="));
-      Serial.print(PIN_OLED_SCL);
-      if (i2cPresent(0x3D)) {
-        Serial.println(F(" (found 0x3D, unsupported address)"));
-      } else {
-        Serial.println(F(" (headless)"));
-      }
-      return;
-    }
+    hasDisplay = i2cPresent(0x3C);
+    if (!hasDisplay) return;
 
     oled.init(PIN_OLED_SDA, PIN_OLED_SCL);
 
